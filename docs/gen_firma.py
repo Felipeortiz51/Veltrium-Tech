@@ -1,12 +1,5 @@
 import base64, os
 
-logo_path = r'C:\Users\lorti\Desktop\Veltrium_ERP\public\logo-veltrium.png'
-with open(logo_path, 'rb') as f:
-    data = f.read()
-
-mime = 'image/jpeg' if data[:2] == b'\xff\xd8' else 'image/png'
-b64 = f'data:{mime};base64,' + base64.b64encode(data).decode()
-
 html = """<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -27,7 +20,7 @@ html = """<!DOCTYPE html>
   <p class="label">Vista previa de la firma de correo — Veltrium Group</p>
   <div class="box">
 
-    <table id="firma-veltrium" cellpadding="0" cellspacing="0" border="0" style="font-family:Arial,Helvetica,sans-serif;max-width:600px;width:100%;">
+    <table id="firma-veltrium" cellpadding="0" cellspacing="0" border="0" style="font-family:Arial,Helvetica,sans-serif;max-width:580px;width:100%;">
       <tbody>
 
         <!-- BARRA DORADA SUPERIOR -->
@@ -38,15 +31,20 @@ html = """<!DOCTYPE html>
         <!-- FILA PRINCIPAL -->
         <tr>
 
-          <!-- COLUMNA IZQUIERDA: solo fondo azul marino (sin logo) -->
-          <td style="background:#1A324A;padding:24px 20px;vertical-align:middle;border-right:4px solid #B8860B;width:30px;">
-            <!-- fondo corporativo azul marino -->
+          <!-- COLUMNA IZQUIERDA: panel azul marino con nombre de empresa -->
+          <td style="background:#1A324A;padding:22px 24px;vertical-align:middle;border-right:1px solid #AB8755;white-space:nowrap;">
+            <div style="font-size:18px;font-weight:700;letter-spacing:0.5px;line-height:1.1;">
+              <span style="color:#FFFFFF;">Veltrium</span><span style="color:#D4A84B;">Group</span>
+            </div>
+            <div style="font-size:7px;letter-spacing:3px;color:#AB8755;text-transform:uppercase;margin-top:5px;">
+              Servicios Industriales
+            </div>
           </td>
 
-          <!-- COLUMNA DATOS DE CONTACTO -->
+          <!-- COLUMNA DERECHA: datos de contacto -->
           <td style="background:#FFFFFF;padding:18px 24px;vertical-align:middle;">
-            <div style="font-size:16px;font-weight:700;color:#1A324A;margin-bottom:2px;">Administracion</div>
-            <div style="font-size:11px;color:#B8860B;font-weight:600;text-transform:uppercase;letter-spacing:.8px;margin-bottom:14px;">[Tu Cargo]</div>
+            <div style="font-size:15px;font-weight:700;color:#1A324A;margin-bottom:2px;">Administracion</div>
+            <div style="font-size:11px;color:#B8860B;font-weight:600;text-transform:uppercase;letter-spacing:.8px;margin-bottom:13px;">[Tu Cargo]</div>
             <table cellpadding="0" cellspacing="0" border="0" style="font-size:12px;color:#444;">
               <tr>
                 <td style="padding-right:10px;padding-bottom:5px;color:#1A324A;font-weight:700;font-size:10px;min-width:36px;">TEL.</td>
@@ -74,7 +72,7 @@ html = """<!DOCTYPE html>
             <table cellpadding="0" cellspacing="0" border="0" width="100%">
               <tr>
                 <td style="font-size:9px;color:#D4A84B;letter-spacing:1.5px;text-transform:uppercase;">
-                  Ingenieria - Mantenimiento - Servicios Industriales
+                  Ingenieria &middot; Mantenimiento &middot; Servicios Industriales
                 </td>
                 <td style="text-align:right;">
                   <a href="https://linkedin.com/company/veltriumgroup" style="display:inline-block;width:22px;height:22px;background:#B8860B;border-radius:4px;text-align:center;line-height:22px;color:white;font-size:11px;font-weight:bold;text-decoration:none;">in</a>
@@ -87,9 +85,11 @@ html = """<!DOCTYPE html>
         <!-- DISCLAIMER -->
         <tr>
           <td colspan="2" style="padding:7px 16px 0;font-size:9px;color:#aaa;line-height:1.5;">
-            Este correo electronico y sus archivos adjuntos son confidenciales y de uso exclusivo del destinatario. Si usted no es el destinatario previsto, notifiquenos y elimine este mensaje.
+            Este correo electronico y sus archivos adjuntos son confidenciales y de uso exclusivo del destinatario.
+            Si usted no es el destinatario previsto, notifiquenos y elimine este mensaje.
           </td>
         </tr>
+
       </tbody>
     </table>
 
