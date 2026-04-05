@@ -4,7 +4,6 @@ logo_path = r'C:\Users\lorti\Desktop\Veltrium_ERP\public\logo-veltrium.png'
 with open(logo_path, 'rb') as f:
     data = f.read()
 
-# Detectar formato real del archivo
 mime = 'image/jpeg' if data[:2] == b'\xff\xd8' else 'image/png'
 b64 = f'data:{mime};base64,' + base64.b64encode(data).decode()
 print(f"Formato: {'JPEG' if mime=='image/jpeg' else 'PNG'}")
@@ -22,6 +21,8 @@ html = """<!DOCTYPE html>
     .btn { display:block; margin:22px auto 0; padding:12px 32px; background:#1A324A; color:white; border:none; border-radius:6px; cursor:pointer; font-size:14px; font-weight:600; }
     .btn:hover { background:#0D1B2A; }
     .note { text-align:center; font-size:11px; color:#aaa; margin-top:10px; }
+    /* mix-blend-mode: funde el blanco/gris del JPEG con el fondo azul marino */
+    .logo-img { display:block; mix-blend-mode: multiply; border:0; }
   </style>
 </head>
 <body>
@@ -39,9 +40,11 @@ html = """<!DOCTYPE html>
 
         <!-- FILA PRINCIPAL -->
         <tr>
-          <!-- COLUMNA LOGO: fondo blanco para que el JPEG luzca bien -->
-          <td style="background:#FFFFFF;padding:16px 20px 16px 16px;vertical-align:middle;border-right:3px solid #1A324A;white-space:nowrap;">
-            <img src=\"""" + b64 + """\" alt="Veltrium Group" width="130" style="display:block;border:0;">
+
+          <!-- COLUMNA LOGO: fondo azul marino de Veltrium -->
+          <td style="background:#1A324A;padding:20px 24px;vertical-align:middle;border-right:3px solid #B8860B;white-space:nowrap;">
+            <img src=\"""" + b64 + """\" class="logo-img" alt="Veltrium Group" width="130"
+                 style="display:block;border:0;mix-blend-mode:multiply;">
           </td>
 
           <!-- COLUMNA DATOS DE CONTACTO -->
@@ -50,19 +53,19 @@ html = """<!DOCTYPE html>
             <div style="font-size:11px;color:#B8860B;font-weight:600;text-transform:uppercase;letter-spacing:.8px;margin-bottom:13px;">[Tu Cargo]</div>
             <table cellpadding="0" cellspacing="0" border="0" style="font-size:12px;color:#444;">
               <tr>
-                <td style="padding-right:8px;padding-bottom:5px;color:#1A324A;font-weight:700;font-size:10px;text-transform:uppercase;min-width:32px;">Tel.</td>
+                <td style="padding-right:8px;padding-bottom:5px;color:#1A324A;font-weight:700;font-size:10px;min-width:32px;">TEL.</td>
                 <td style="padding-bottom:5px;"><a href="tel:+56912345678" style="color:#0D1B2A;text-decoration:none;">+56 9 1234 5678</a></td>
               </tr>
               <tr>
-                <td style="padding-right:8px;padding-bottom:5px;color:#1A324A;font-weight:700;font-size:10px;">Mail</td>
+                <td style="padding-right:8px;padding-bottom:5px;color:#1A324A;font-weight:700;font-size:10px;">MAIL</td>
                 <td style="padding-bottom:5px;"><a href="mailto:admin@veltriumgroup.cl" style="color:#1A324A;text-decoration:none;">admin@veltriumgroup.cl</a></td>
               </tr>
               <tr>
-                <td style="padding-right:8px;padding-bottom:5px;color:#1A324A;font-weight:700;font-size:10px;">Web</td>
+                <td style="padding-right:8px;padding-bottom:5px;color:#1A324A;font-weight:700;font-size:10px;">WEB</td>
                 <td style="padding-bottom:5px;"><a href="https://veltriumgroup.cl" style="color:#B8860B;text-decoration:none;font-weight:600;">veltriumgroup.cl</a></td>
               </tr>
               <tr>
-                <td style="padding-right:8px;color:#1A324A;font-weight:700;font-size:10px;">Loc.</td>
+                <td style="padding-right:8px;color:#1A324A;font-weight:700;font-size:10px;">LOC.</td>
                 <td><span style="color:#666;">Antofagasta, Chile</span></td>
               </tr>
             </table>
@@ -71,7 +74,7 @@ html = """<!DOCTYPE html>
 
         <!-- BARRA INFERIOR AZUL MARINO -->
         <tr>
-          <td colspan="2" style="background:#1A324A;padding:9px 20px;">
+          <td colspan="2" style="background:#0D1B2A;padding:9px 20px;">
             <table cellpadding="0" cellspacing="0" border="0" width="100%">
               <tr>
                 <td style="font-size:9px;color:#D4A84B;letter-spacing:1.5px;text-transform:uppercase;">
@@ -96,7 +99,8 @@ html = """<!DOCTYPE html>
 
   </div>
   <button class="btn" onclick="copiarFirma()">Copiar firma para Gmail / Outlook</button>
-  <p class="note">Edita el nombre, cargo y datos de contacto directamente en el HTML antes de copiar.</p>
+  <p class="note">Edita nombre, cargo y contacto en el HTML, luego copia.<br>
+  <span style="color:#c0392b;">Nota: en Outlook el fondo azul del logo puede variar — Gmail lo renderiza correctamente.</span></p>
 </div>
 <script>
 function copiarFirma() {
@@ -119,4 +123,4 @@ out = r'C:\Users\lorti\Desktop\Veltrium_ERP\docs\firma_email_veltrium_group.html
 with open(out, 'w', encoding='utf-8') as f:
     f.write(html)
 
-print(f"Firma generada: {os.path.getsize(out):,} bytes")
+print(f"OK: {os.path.getsize(out):,} bytes")
