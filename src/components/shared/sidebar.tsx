@@ -11,6 +11,7 @@ import {
   Landmark,
   LineChart,
   Briefcase,
+  FileText,
   LogOut,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -19,6 +20,7 @@ import { logoutAction } from '@/actions/auth'
 const routes = [
   { href: '/dashboard', label: 'Estado Resultados', icon: LayoutDashboard },
   { href: '/transactions', label: 'Transacciones', icon: ReceiptText },
+  { href: '/quotations', label: 'Cotizaciones', icon: FileText },
   { href: '/simulator', label: 'Simulador', icon: LineChart },
   { href: '/history', label: 'Historial', icon: History },
   { href: '/projects', label: 'Proyectos B2B', icon: Briefcase },

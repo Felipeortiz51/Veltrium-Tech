@@ -33,6 +33,7 @@ model Company {
   liabilities  Liability[]
   equity       EquityContribution[]
   projects     Project[]
+  quotations   Quotation[]
 }
 
 model User {
@@ -48,6 +49,7 @@ model User {
   updatedAt   DateTime @updatedAt
 
   transactions Transaction[]
+  quotations   Quotation[]
 }
 
 enum Role {
@@ -300,6 +302,7 @@ model Client {
 
   transactions Transaction[]
   projects     Project[]
+  quotations   Quotation[]
 
   @@unique([rut, companyId])
 }
@@ -333,4 +336,81 @@ enum ProjectStatus {
   ACTIVE
   COMPLETED
   CANCELLED
+}
+
+// ============================================================
+// QUOTATIONS / COTIZACIONES
+// ============================================================
+
+model Quotation {
+  id                       String          @id @default(cuid())
+  number                   String
+  status                   QuotationStatus @default(DRAFT)
+  issueDate                DateTime        @default(now())
+  validUntil               DateTime
+  
+  clientId                 String?
+  client                   Client?         @relation(fields: [clientId], references: [id])
+  clientName               String
+  clientRut                String?
+  clientContact            String?
+  clientEmail              String?
+  clientPhone              String?
+  clientAddress            String?
+  
+  equipmentName            String?
+  serialNumber             String?
+  comments                 String?
+  paymentTerms             String          @default("50% anticipo · 50% contra entrega conforme")
+  executionDays            Int?
+  warrantyDays             Int             @default(90)
+  validityDays             Int             @default(15)
+  excludes                 String?
+  bankDetails              String?
+  
+  subtotalNeto             Int             @default(0)
+  ivaAmount                Int             @default(0)
+  discountAmount           Int             @default(0)
+  totalAmount              Int             @default(0)
+  
+  companyId                String
+  company                  Company         @relation(fields: [companyId], references: [id])
+  createdById              String
+  createdBy                User            @relation(fields: [createdById], references: [id])
+  convertedToTransactionId String?
+  
+  isVoided                 Boolean         @default(false)
+  voidReason               String?
+  
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @updatedAt
+
+  items                    QuotationItem[]
+
+  @@index([companyId, status])
+  @@index([companyId, number])
+}
+
+enum QuotationStatus {
+  DRAFT
+  SENT
+  APPROVED
+  REJECTED
+  EXPIRED
+  CONVERTED
+}
+
+model QuotationItem {
+  id          String    @id @default(cuid())
+  quotationId String
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  order       Int
+  description String
+  unit        String    @default("UN")
+  quantity    Int       @default(1)
+  unitPrice   Int
+  discountPct Float     @default(0)
+  totalItem   Int
+
+  @@index([quotationId])
 }

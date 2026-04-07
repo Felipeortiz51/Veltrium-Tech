@@ -66,3 +66,43 @@ export const debtPaymentFormSchema = z.object({
 })
 
 export type DebtPaymentFormValues = z.infer<typeof debtPaymentFormSchema>
+
+// ====== QUOTATIONS ======
+
+export const quotationItemSchema = z.object({
+  id: z.string().optional(),
+  order: z.number().int().positive(),
+  description: z.string().min(2, "La descripción debe tener al menos 2 caracteres."),
+  unit: z.string(),
+  quantity: z.number().int().positive(),
+  unitPrice: z.number().int().min(0),
+  discountPct: z.number().min(0).max(1).default(0),
+})
+
+export type QuotationItemFormValues = z.infer<typeof quotationItemSchema>
+
+export const quotationFormSchema = z.object({
+  id: z.string().optional(),
+  number: z.string().optional(),
+  issueDate: z.date({ message: "La fecha es requerida." }),
+  validUntil: z.date().optional(), // Will be computed in the backend/action
+  clientId: z.string().optional().nullable(),
+  clientName: z.string().min(2, "Nombre del cliente es requerido."),
+  clientRut: z.string().optional().nullable(),
+  clientContact: z.string().optional().nullable(),
+  clientEmail: z.string().optional().nullable(),
+  clientPhone: z.string().optional().nullable(),
+  clientAddress: z.string().optional().nullable(),
+  equipmentName: z.string().optional().nullable(),
+  serialNumber: z.string().optional().nullable(),
+  comments: z.string().optional().nullable(),
+  paymentTerms: z.string().min(1, "Condiciones de pago requeridas."),
+  executionDays: z.coerce.number().int().optional().nullable(),
+  warrantyDays: z.coerce.number().int().min(0).default(90),
+  validityDays: z.coerce.number().int().min(1).default(15),
+  excludes: z.string().optional().nullable(),
+  bankDetails: z.string().optional().nullable(),
+  items: z.array(quotationItemSchema).min(1, "Debe agregar al menos un ítem."),
+})
+
+export type QuotationFormValues = z.infer<typeof quotationFormSchema>
