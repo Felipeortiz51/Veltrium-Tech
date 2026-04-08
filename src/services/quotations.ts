@@ -33,38 +33,38 @@ export async function getNextQuotationNumber(companyId: string) {
 
 export function calculateQuotationTotals(items: any[], globalDiscountAmount: number = 0) {
   let sumTotalItems = 0
+  let sumTotalCost = 0
 
   const calculatedItems = items.map((item) => {
-    // totalItem = quantity * unitPrice * (1 - discountPct)
     const rawTotal = item.quantity * item.unitPrice
     const discountValue = rawTotal * (item.discountPct || 0)
     const totalItem = Math.round(rawTotal - discountValue)
-    
     sumTotalItems += totalItem
+
+    // Costo interno: costPrice * quantity
+    const costPrice = item.costPrice || 0
+    sumTotalCost += costPrice * item.quantity
 
     return {
       ...item,
       totalItem,
+      costPrice,
     }
   })
 
-  // subtotalNeto = SUM(totalItem) - discountAmount
   const subtotalNeto = sumTotalItems - globalDiscountAmount
-  
-  // Si subtotalNeto es negativo por algún motivo, ajustarlo a 0
   const validSubtotalNeto = subtotalNeto > 0 ? subtotalNeto : 0
-
-  // ivaAmount = ROUND(subtotalNeto * 0.19)
   const ivaAmount = Math.round(validSubtotalNeto * 0.19)
-
-  // totalAmount = subtotalNeto + ivaAmount
   const totalAmount = validSubtotalNeto + ivaAmount
+  const totalProfit = totalAmount - sumTotalCost
 
   return {
     items: calculatedItems,
     subtotalNeto: validSubtotalNeto,
     ivaAmount,
     totalAmount,
+    totalCost: sumTotalCost,
+    totalProfit,
     discountAmount: globalDiscountAmount
   }
 }

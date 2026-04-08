@@ -19,14 +19,21 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
     redirect('/quotations')
   }
 
-  const clients = await prisma.client.findMany({
-    where: { companyId: session.companyId, isActive: true },
-    orderBy: { name: 'asc' }
-  })
+  const [clients, projects] = await Promise.all([
+    prisma.client.findMany({
+      where: { companyId: session.companyId, isActive: true },
+      orderBy: { name: 'asc' }
+    }),
+    prisma.project.findMany({
+      where: { companyId: session.companyId, status: 'ACTIVE' },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, name: true, code: true }
+    })
+  ])
 
   return (
     <div className="flex flex-col flex-1 h-full p-4 md:p-8 space-y-6">
-      <QuotationForm initialData={quotation} clients={clients} isEdit={true} />
+      <QuotationForm initialData={quotation} clients={clients} projects={projects} isEdit={true} />
     </div>
   )
 }

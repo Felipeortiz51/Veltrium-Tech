@@ -328,6 +328,7 @@ model Project {
   updatedAt   DateTime @updatedAt
 
   transactions Transaction[]
+  quotations   Quotation[]
 
   @@index([companyId])
 }
@@ -372,7 +373,12 @@ model Quotation {
   ivaAmount                Int             @default(0)
   discountAmount           Int             @default(0)
   totalAmount              Int             @default(0)
-  
+  totalCost                Int             @default(0) // Costo interno total (no visible en PDF)
+  totalProfit              Int             @default(0) // Utilidad bruta = totalAmount - totalCost
+
+  projectId                String?
+  project                  Project?        @relation(fields: [projectId], references: [id])
+
   companyId                String
   company                  Company         @relation(fields: [companyId], references: [id])
   createdById              String
@@ -409,6 +415,7 @@ model QuotationItem {
   unit        String    @default("UN")
   quantity    Int       @default(1)
   unitPrice   Int
+  costPrice   Int       @default(0) // Costo interno (no visible en PDF)
   discountPct Float     @default(0)
   totalItem   Int
 

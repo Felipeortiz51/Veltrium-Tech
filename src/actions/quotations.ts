@@ -5,72 +5,96 @@ import prisma from '@/lib/prisma'
 import { getAuthSession } from '@/lib/auth'
 import { QuotationFormValues, quotationFormSchema } from '@/lib/validators'
 import { calculateQuotationTotals, getNextQuotationNumber } from '@/services/quotations'
-import { QuotationStatus, TransactionType, DocumentType } from '@prisma/client'
 
+// ─── Helper: resolver o crear cliente automáticamente ───────────────────────
+async function resolveClient(val: QuotationFormValues, companyId: string) {
+  let clientId = val.clientId && val.clientId.trim() !== '' ? val.clientId : null
+  if (!clientId && val.clientName) {
+    const existing = val.clientRut
+      ? await prisma.client.findUnique({
+          where: { rut_companyId: { rut: val.clientRut, companyId } }
+        })
+      : null
+    if (existing) {
+      clientId = existing.id
+    } else {
+      const newClient = await prisma.client.create({
+        data: {
+          name: val.clientName,
+          rut: val.clientRut || null,
+          contactName: val.clientContact || null,
+          email: val.clientEmail || null,
+          phone: val.clientPhone || null,
+          address: val.clientAddress || null,
+          companyId,
+        }
+      })
+      clientId = newClient.id
+    }
+  }
+  return clientId
+}
+
+// ─── Helper: resolver o crear proyecto automáticamente ──────────────────────
+async function resolveProject(val: QuotationFormValues, companyId: string, userId: string, clientId: string | null) {
+  // Si ya viene un projectId válido, usarlo
+  if (val.projectId && val.projectId.trim() !== '') return val.projectId
+
+  // Si viene un nombre de proyecto nuevo, crearlo inline
+  if (val.projectName && val.projectName.trim() !== '') {
+    const newProject = await prisma.project.create({
+      data: {
+        name: val.projectName.trim(),
+        clientId: clientId || null,
+        companyId,
+      }
+    })
+    return newProject.id
+  }
+
+  return null
+}
+
+// ─── Helper: mapear ítems para create ───────────────────────────────────────
+function mapItems(items: any[]) {
+  return items.map(i => ({
+    order: i.order,
+    description: i.description,
+    unit: i.unit,
+    quantity: i.quantity,
+    unitPrice: i.unitPrice,
+    costPrice: i.costPrice || 0,
+    discountPct: i.discountPct,
+    totalItem: i.totalItem,
+  }))
+}
+
+// ─── CREAR COTIZACIÓN ────────────────────────────────────────────────────────
 export async function createQuotationAction(data: QuotationFormValues) {
   try {
     const session = await getAuthSession()
-    if (!session?.companyId || !session?.userId) {
-      return { success: false, error: 'No autorizado' }
-    }
+    if (!session?.companyId || !session?.userId) return { success: false, error: 'No autorizado' }
 
     const parsed = quotationFormSchema.safeParse(data)
-    if (!parsed.success) {
-      return { success: false, error: 'Datos inválidos', fields: parsed.error.flatten().fieldErrors }
-    }
+    if (!parsed.success) return { success: false, error: 'Datos inválidos', fields: parsed.error.flatten().fieldErrors }
 
     const val = parsed.data
-
-    // Generar nuevo N°
     const number = await getNextQuotationNumber(session.companyId)
-
-    // Calcular totales
-    const { items, subtotalNeto, ivaAmount, totalAmount } = calculateQuotationTotals(val.items, 0)
-
-    // Calcular validUntil en base a issueDate + validityDays
+    const { items, subtotalNeto, ivaAmount, totalAmount, totalCost, totalProfit } = calculateQuotationTotals(val.items, 0)
     const validUntil = val.validUntil || new Date(val.issueDate.getTime() + val.validityDays * 24 * 60 * 60 * 1000)
 
-    // Resolver cliente: si ya viene un clientId del CRM lo usamos,
-    // si no, buscamos por RUT o creamos uno nuevo en el CRM automáticamente.
-    let clientId = val.clientId && val.clientId.trim() !== '' ? val.clientId : null
-
-    if (!clientId && val.clientName) {
-      // Intentar encontrar cliente existente por RUT (si viene)
-      let existingClient = val.clientRut
-        ? await prisma.client.findUnique({
-            where: { rut_companyId: { rut: val.clientRut, companyId: session.companyId } }
-          })
-        : null
-
-      if (existingClient) {
-        clientId = existingClient.id
-      } else {
-        // Crear nuevo cliente en el CRM
-        const newClient = await prisma.client.create({
-          data: {
-            name: val.clientName,
-            rut: val.clientRut || null,
-            contactName: val.clientContact || null,
-            email: val.clientEmail || null,
-            phone: val.clientPhone || null,
-            address: val.clientAddress || null,
-            companyId: session.companyId,
-          }
-        })
-        clientId = newClient.id
-      }
-    }
+    const clientId = await resolveClient(val, session.companyId)
+    const projectId = await resolveProject(val, session.companyId, session.userId, clientId)
 
     const newQuotation = await prisma.quotation.create({
       data: {
         number,
         companyId: session.companyId,
         createdById: session.userId,
-        // status se mantiene DRAFT por defecto en prisma
         issueDate: val.issueDate,
         validUntil,
         validityDays: val.validityDays,
-
+        projectId,
         clientId,
         clientName: val.clientName,
         clientRut: val.clientRut,
@@ -78,7 +102,6 @@ export async function createQuotationAction(data: QuotationFormValues) {
         clientEmail: val.clientEmail,
         clientPhone: val.clientPhone,
         clientAddress: val.clientAddress,
-
         equipmentName: val.equipmentName,
         serialNumber: val.serialNumber,
         comments: val.comments,
@@ -87,35 +110,25 @@ export async function createQuotationAction(data: QuotationFormValues) {
         warrantyDays: val.warrantyDays,
         excludes: val.excludes,
         bankDetails: val.bankDetails,
-
         subtotalNeto,
         ivaAmount,
         discountAmount: 0,
         totalAmount,
-
-        items: {
-          create: items.map(i => ({
-            order: i.order,
-            description: i.description,
-            unit: i.unit,
-            quantity: i.quantity,
-            unitPrice: i.unitPrice,
-            discountPct: i.discountPct,
-            totalItem: i.totalItem,
-          }))
-        }
+        totalCost,
+        totalProfit,
+        items: { create: mapItems(items) }
       }
     })
 
     revalidatePath('/quotations')
     return { success: true, data: newQuotation }
-
   } catch (error) {
     console.error('Error al crear cotización:', error)
     return { success: false, error: 'Error del servidor al crear cotización' }
   }
 }
 
+// ─── EDITAR COTIZACIÓN ───────────────────────────────────────────────────────
 export async function updateQuotationAction(id: string, data: QuotationFormValues) {
   try {
     const session = await getAuthSession()
@@ -123,7 +136,7 @@ export async function updateQuotationAction(id: string, data: QuotationFormValue
 
     const parsed = quotationFormSchema.safeParse(data)
     if (!parsed.success) return { success: false, error: 'Datos inválidos' }
-    
+
     const val = parsed.data
 
     const existing = await prisma.quotation.findUnique({ where: { id, companyId: session.companyId } })
@@ -131,50 +144,21 @@ export async function updateQuotationAction(id: string, data: QuotationFormValue
     if (existing.status === 'CONVERTED') return { success: false, error: 'Cotizaciones convertidas no se pueden editar.' }
     if (existing.isVoided) return { success: false, error: 'Cotización anulada no se puede editar.' }
 
-    // Recalcular
-    const { items, subtotalNeto, ivaAmount, totalAmount } = calculateQuotationTotals(val.items, 0)
+    const { items, subtotalNeto, ivaAmount, totalAmount, totalCost, totalProfit } = calculateQuotationTotals(val.items, 0)
     const validUntil = val.validUntil || new Date(val.issueDate.getTime() + val.validityDays * 24 * 60 * 60 * 1000)
 
-    // Resolver cliente: si ya viene un clientId del CRM lo usamos,
-    // si no, buscamos por RUT o creamos uno nuevo en el CRM automáticamente.
-    let clientId = val.clientId && val.clientId.trim() !== '' ? val.clientId : null
+    const clientId = await resolveClient(val, session.companyId)
+    const projectId = await resolveProject(val, session.companyId, session.userId!, clientId)
 
-    if (!clientId && val.clientName) {
-      let existingClient = val.clientRut
-        ? await prisma.client.findUnique({
-            where: { rut_companyId: { rut: val.clientRut, companyId: session.companyId } }
-          })
-        : null
-
-      if (existingClient) {
-        clientId = existingClient.id
-      } else {
-        const newClient = await prisma.client.create({
-          data: {
-            name: val.clientName,
-            rut: val.clientRut || null,
-            contactName: val.clientContact || null,
-            email: val.clientEmail || null,
-            phone: val.clientPhone || null,
-            address: val.clientAddress || null,
-            companyId: session.companyId,
-          }
-        })
-        clientId = newClient.id
-      }
-    }
-
-    // Actualizar: por la complejidad de items, eliminamos los actuales y recreamos. En producción se puede usar upsert, pero deleteMany + create es más limpio para grids pequeños
     const updated = await prisma.$transaction(async (tx) => {
       await tx.quotationItem.deleteMany({ where: { quotationId: id } })
-
       return await tx.quotation.update({
         where: { id },
         data: {
           issueDate: val.issueDate,
           validUntil,
           validityDays: val.validityDays,
-
+          projectId,
           clientId,
           clientName: val.clientName,
           clientRut: val.clientRut,
@@ -182,7 +166,6 @@ export async function updateQuotationAction(id: string, data: QuotationFormValue
           clientEmail: val.clientEmail,
           clientPhone: val.clientPhone,
           clientAddress: val.clientAddress,
-
           equipmentName: val.equipmentName,
           serialNumber: val.serialNumber,
           comments: val.comments,
@@ -191,36 +174,26 @@ export async function updateQuotationAction(id: string, data: QuotationFormValue
           warrantyDays: val.warrantyDays,
           excludes: val.excludes,
           bankDetails: val.bankDetails,
-
           subtotalNeto,
           ivaAmount,
-          discountAmount: 0, // Si quieres extender para global discount
+          discountAmount: 0,
           totalAmount,
-
-          items: {
-            create: items.map(i => ({
-              order: i.order,
-              description: i.description,
-              unit: i.unit,
-              quantity: i.quantity,
-              unitPrice: i.unitPrice,
-              discountPct: i.discountPct,
-              totalItem: i.totalItem,
-            }))
-          }
+          totalCost,
+          totalProfit,
+          items: { create: mapItems(items) }
         }
       })
     })
 
     revalidatePath('/quotations')
     return { success: true, data: updated }
-
   } catch (error) {
     console.error('Error al actualizar cotización:', error)
     return { success: false, error: 'Error del servidor' }
   }
 }
 
+// ─── ELIMINAR (SOFT DELETE) ──────────────────────────────────────────────────
 export async function deleteQuotationAction(id: string) {
   try {
     const session = await getAuthSession()
@@ -228,12 +201,8 @@ export async function deleteQuotationAction(id: string) {
 
     const existing = await prisma.quotation.findUnique({ where: { id, companyId: session.companyId } })
     if (!existing) return { success: false, error: 'No encontrada' }
-    
-    if (existing.status !== 'DRAFT') {
-      return { success: false, error: 'Solo puedes eliminar cotizaciones en DRAFT' }
-    }
+    if (existing.status !== 'DRAFT') return { success: false, error: 'Solo puedes eliminar cotizaciones en DRAFT' }
 
-    // Soft delete
     await prisma.quotation.update({
       where: { id },
       data: { isVoided: true, voidReason: 'Eliminada por el usuario (Soft Delete)' }
@@ -246,6 +215,7 @@ export async function deleteQuotationAction(id: string) {
   }
 }
 
+// ─── DUPLICAR ────────────────────────────────────────────────────────────────
 export async function duplicateQuotationAction(id: string) {
   try {
     const session = await getAuthSession()
@@ -255,14 +225,12 @@ export async function duplicateQuotationAction(id: string) {
       where: { id, companyId: session.companyId },
       include: { items: true }
     })
-
     if (!original) return { success: false, error: 'No encontrada' }
 
     const newNumber = await getNextQuotationNumber(session.companyId)
     const today = new Date()
     const validUntil = new Date(today.getTime() + original.validityDays * 24 * 60 * 60 * 1000)
-
-    const { items, subtotalNeto, ivaAmount, totalAmount } = calculateQuotationTotals(original.items, original.discountAmount)
+    const { items, subtotalNeto, ivaAmount, totalAmount, totalCost, totalProfit } = calculateQuotationTotals(original.items, original.discountAmount)
 
     const duplicated = await prisma.quotation.create({
       data: {
@@ -271,7 +239,7 @@ export async function duplicateQuotationAction(id: string) {
         issueDate: today,
         validUntil,
         validityDays: original.validityDays,
-
+        projectId: original.projectId,
         clientId: original.clientId,
         clientName: original.clientName,
         clientRut: original.clientRut,
@@ -279,7 +247,6 @@ export async function duplicateQuotationAction(id: string) {
         clientEmail: original.clientEmail,
         clientPhone: original.clientPhone,
         clientAddress: original.clientAddress,
-
         equipmentName: original.equipmentName,
         serialNumber: original.serialNumber,
         comments: original.comments,
@@ -288,26 +255,15 @@ export async function duplicateQuotationAction(id: string) {
         warrantyDays: original.warrantyDays,
         excludes: original.excludes,
         bankDetails: original.bankDetails,
-
         subtotalNeto,
         ivaAmount,
         discountAmount: original.discountAmount,
         totalAmount,
-
+        totalCost,
+        totalProfit,
         companyId: session.companyId,
         createdById: session.userId,
-
-        items: {
-          create: items.map(i => ({
-            order: i.order,
-            description: i.description,
-            unit: i.unit,
-            quantity: i.quantity,
-            unitPrice: i.unitPrice,
-            discountPct: i.discountPct,
-            totalItem: i.totalItem,
-          }))
-        }
+        items: { create: mapItems(items) }
       }
     })
 
@@ -318,7 +274,8 @@ export async function duplicateQuotationAction(id: string) {
   }
 }
 
-export async function changeQuotationStatusAction(id: string, newStatus: QuotationStatus) {
+// ─── CAMBIAR ESTADO ──────────────────────────────────────────────────────────
+export async function changeQuotationStatusAction(id: string, newStatus: string) {
   try {
     const session = await getAuthSession()
     if (!session?.companyId) return { success: false, error: 'No autorizado' }
@@ -328,20 +285,11 @@ export async function changeQuotationStatusAction(id: string, newStatus: Quotati
     if (existing.status === 'CONVERTED') return { success: false, error: 'No puedes cambiar estado de una cotización convertida.' }
 
     let validUntil = existing.validUntil
-
-    // Si se vence manual y la fecha validUntil no ha pasado hoy, la forzaremos a ayer
-    if (newStatus === 'EXPIRED') {
-      const hoy = new Date()
-      // si aún no expira realmente pero el usuario la fuerza
-      if (existing.validUntil > hoy) {
-        validUntil = new Date(hoy.getTime() - 24 * 60 * 60 * 1000)
-      }
+    if (newStatus === 'EXPIRED' && existing.validUntil > new Date()) {
+      validUntil = new Date(Date.now() - 24 * 60 * 60 * 1000)
     }
 
-    await prisma.quotation.update({
-      where: { id },
-      data: { status: newStatus, validUntil }
-    })
+    await prisma.quotation.update({ where: { id }, data: { status: newStatus as any, validUntil } })
 
     revalidatePath('/quotations')
     return { success: true }
@@ -350,36 +298,40 @@ export async function changeQuotationStatusAction(id: string, newStatus: Quotati
   }
 }
 
+// ─── CONVERTIR A FACTURA + EGRESO DE COSTOS ──────────────────────────────────
 export async function convertToTransactionAction(id: string) {
   try {
     const session = await getAuthSession()
     if (!session?.companyId || !session?.userId) return { success: false, error: 'No autorizado' }
 
-    const quotation = await prisma.quotation.findUnique({ where: { id, companyId: session.companyId } })
+    const quotation = await prisma.quotation.findUnique({
+      where: { id, companyId: session.companyId },
+      include: { items: true }
+    })
     if (!quotation) return { success: false, error: 'Cotización no encontrada' }
     if (quotation.status === 'CONVERTED') return { success: false, error: 'Ya fue convertida.' }
-    // No exigimos que sea APPROVED, el usuario podría hacerlo directamente, pero sugerimos aprobarla o se aprobará automáticamente al convertirla en la vista.
 
-    // Necesitamos una category de Income genérica o la primera (por simpleza), 
-    // pero para no fallar vamos a obtener la primera category INGRESSO que haya
     const incomeCategory = await prisma.transactionCategory.findFirst({
       where: { companyId: session.companyId, type: 'INCOME' }
     })
+    if (!incomeCategory) return { success: false, error: 'No existe una categoría de Ingreso. Créala primero.' }
 
-    if (!incomeCategory) {
-      return { success: false, error: 'No existe una categoría de Ingreso. Crea una en la configuración de transacciones primero.' }
-    }
+    // Buscar categoría de EGRESO para costos (COGS)
+    const expenseCategory = await prisma.transactionCategory.findFirst({
+      where: { companyId: session.companyId, type: 'EXPENSE' }
+    })
 
     const monthYear = `${quotation.issueDate.getFullYear()}-${String(quotation.issueDate.getMonth() + 1).padStart(2, '0')}`
 
-    const transaction = await prisma.$transaction(async (tx) => {
-      const newTrx = await tx.transaction.create({
+    const result = await prisma.$transaction(async (tx) => {
+      // 1. INGRESO: monto total de la venta
+      const incomeTrx = await tx.transaction.create({
         data: {
-          date: new Date(), // Fecha actual como fecha de la transacción (o podría ser issueDate)
+          date: new Date(),
           type: 'INCOME',
           categoryId: incomeCategory.id,
           description: `Cotización #${quotation.number} - ${quotation.clientName}`,
-          amount: quotation.totalAmount, // Monto bruto
+          amount: quotation.totalAmount,
           netAmount: quotation.subtotalNeto,
           taxAmount: quotation.ivaAmount,
           documentType: 'INVOICE',
@@ -388,26 +340,52 @@ export async function convertToTransactionAction(id: string) {
           currency: 'CLP',
           clientId: quotation.clientId,
           clientSupplier: quotation.clientName,
+          projectId: quotation.projectId,
           monthYear,
           companyId: session.companyId,
-          createdById: session.userId,
+          createdById: session.userId!,
         }
       })
 
+      // 2. EGRESO: costo interno de repuestos (solo si hay costos registrados)
+      let expenseTrxId: string | null = null
+      if (expenseCategory && quotation.totalCost > 0) {
+        const expenseTrx = await tx.transaction.create({
+          data: {
+            date: new Date(),
+            type: 'EXPENSE',
+            categoryId: expenseCategory.id,
+            description: `Costo repuestos/materiales — Cot. #${quotation.number} - ${quotation.clientName}`,
+            amount: quotation.totalCost,
+            netAmount: quotation.totalCost,
+            taxAmount: 0,
+            documentType: 'NO_DOCUMENT',
+            paymentMethod: 'TRANSFER',
+            status: 'PENDING',
+            currency: 'CLP',
+            clientSupplier: quotation.clientName,
+            projectId: quotation.projectId,
+            monthYear,
+            companyId: session.companyId,
+            createdById: session.userId!,
+          }
+        })
+        expenseTrxId = expenseTrx.id
+      }
+
+      // 3. Marcar cotización como CONVERTED
       await tx.quotation.update({
         where: { id },
-        data: {
-          status: 'CONVERTED',
-          convertedToTransactionId: newTrx.id
-        }
+        data: { status: 'CONVERTED', convertedToTransactionId: incomeTrx.id }
       })
 
-      return newTrx
+      return { incomeTrxId: incomeTrx.id, expenseTrxId }
     })
 
     revalidatePath('/quotations')
     revalidatePath('/transactions')
-    return { success: true, transactionId: transaction.id }
+    revalidatePath('/projects')
+    return { success: true, ...result }
   } catch (error) {
     console.error('Error al convertir:', error)
     return { success: false, error: 'Error del servidor al convertir' }

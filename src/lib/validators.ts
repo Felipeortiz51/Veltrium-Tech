@@ -40,6 +40,9 @@ export const projectFormSchema = z.object({
   name: z.string().min(3, "El nombre del proyecto debe tener al menos 3 caracteres."),
   code: z.string().optional(),
   budget: z.coerce.number().optional(),
+  clientId: z.string().optional().nullable(),
+  startDate: z.date().optional().nullable(),
+  endDate: z.date().optional().nullable(),
 })
 
 export type ProjectFormValues = z.infer<typeof projectFormSchema>
@@ -76,6 +79,7 @@ export const quotationItemSchema = z.object({
   unit: z.string(),
   quantity: z.number().int().positive(),
   unitPrice: z.number().int().min(0),
+  costPrice: z.number().int().min(0).default(0),
   discountPct: z.number().min(0).max(1).default(0),
 })
 
@@ -84,6 +88,8 @@ export type QuotationItemFormValues = z.infer<typeof quotationItemSchema>
 export const quotationFormSchema = z.object({
   id: z.string().optional(),
   number: z.string().optional(),
+  projectId: z.string().optional().nullable(),
+  projectName: z.string().optional().nullable(), // Para crear proyecto inline
   issueDate: z.date({ message: "La fecha es requerida." }),
   validUntil: z.date().optional(), // Will be computed in the backend/action
   clientId: z.string().optional().nullable(),
