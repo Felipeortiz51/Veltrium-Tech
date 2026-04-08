@@ -12,6 +12,7 @@ export default async function ClientsPage() {
     where: { companyId: session.companyId, isActive: true },
     orderBy: { createdAt: 'desc' },
     include: {
+      contacts: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] },
       _count: { select: { transactions: true } }
     }
   })

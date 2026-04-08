@@ -5,6 +5,7 @@ import prisma from '@/lib/prisma'
 import { getAuthSession } from '@/lib/auth'
 import { QuotationFormValues, quotationFormSchema } from '@/lib/validators'
 import { calculateQuotationTotals, getNextQuotationNumber } from '@/services/quotations'
+import { emitirDte } from '@/lib/simpleapi'
 
 // ─── Helper: resolver o crear cliente automáticamente ───────────────────────
 async function resolveClient(val: QuotationFormValues, companyId: string) {
@@ -22,7 +23,6 @@ async function resolveClient(val: QuotationFormValues, companyId: string) {
         data: {
           name: val.clientName,
           rut: val.clientRut || null,
-          contactName: val.clientContact || null,
           email: val.clientEmail || null,
           phone: val.clientPhone || null,
           address: val.clientAddress || null,
@@ -98,7 +98,8 @@ export async function createQuotationAction(data: QuotationFormValues) {
         clientId,
         clientName: val.clientName,
         clientRut: val.clientRut,
-        clientContact: val.clientContact,
+        clientContactId: val.clientContactId && val.clientContactId !== 'none' ? val.clientContactId : null,
+          clientContactName: val.clientContactName || null,
         clientEmail: val.clientEmail,
         clientPhone: val.clientPhone,
         clientAddress: val.clientAddress,
@@ -162,7 +163,8 @@ export async function updateQuotationAction(id: string, data: QuotationFormValue
           clientId,
           clientName: val.clientName,
           clientRut: val.clientRut,
-          clientContact: val.clientContact,
+          clientContactId: val.clientContactId && val.clientContactId !== 'none' ? val.clientContactId : null,
+          clientContactName: val.clientContactName || null,
           clientEmail: val.clientEmail,
           clientPhone: val.clientPhone,
           clientAddress: val.clientAddress,
@@ -241,9 +243,10 @@ export async function duplicateQuotationAction(id: string) {
         validityDays: original.validityDays,
         projectId: original.projectId,
         clientId: original.clientId,
+        clientContactId: original.clientContactId,
         clientName: original.clientName,
         clientRut: original.clientRut,
-        clientContact: original.clientContact,
+        clientContactName: original.clientContactName,
         clientEmail: original.clientEmail,
         clientPhone: original.clientPhone,
         clientAddress: original.clientAddress,
@@ -389,5 +392,77 @@ export async function convertToTransactionAction(id: string) {
   } catch (error) {
     console.error('Error al convertir:', error)
     return { success: false, error: 'Error del servidor al convertir' }
+  }
+}
+
+export async function emitDteAction(quotationId: string, dteType: 33 | 34) {
+  try {
+    const session = await getAuthSession()
+
+    const quotation = await prisma.quotation.findUnique({
+      where: { id: quotationId, companyId: session.companyId },
+      include: { items: true, client: true }
+    })
+
+    if (!quotation) return { success: false, error: 'Cotización no encontrada.' }
+    if (quotation.isVoided) return { success: false, error: 'La cotización está anulada.' }
+    if (quotation.siiFolio) return { success: false, error: `Ya tiene folio SII asignado: ${quotation.siiFolio}` }
+
+    const clientRut = quotation.clientRut || quotation.client?.rut
+    if (!clientRut) {
+      return { success: false, error: 'El cliente no tiene RUT. Actualízalo en CRM antes de emitir.' }
+    }
+
+    const clientGiro = quotation.client?.giro || undefined
+    const clientCommune = quotation.client?.commune || undefined
+    const clientCity = quotation.client?.city || undefined
+    const clientAddress = quotation.clientAddress || quotation.client?.address || undefined
+    const clientEmail = quotation.clientEmail || quotation.client?.email || undefined
+
+    if (!clientGiro) {
+      return { success: false, error: 'El cliente no tiene giro registrado. Actualízalo en CRM (requerido por SII).' }
+    }
+    if (!clientCommune) {
+      return { success: false, error: 'El cliente no tiene comuna registrada. Actualízalo en CRM (requerido por SII).' }
+    }
+
+    const detalles = quotation.items.map(item => ({
+      nombre: item.description,
+      cantidad: item.quantity,
+      precioUnitario: item.unitPrice,
+      descuentoPct: item.discountPct,
+    }))
+
+    const dte = await emitirDte({
+      tipoDte: dteType,
+      receptor: {
+        rut: clientRut,
+        razonSocial: quotation.clientName,
+        giro: clientGiro,
+        direccion: clientAddress,
+        comuna: clientCommune,
+        ciudad: clientCity,
+        email: clientEmail,
+      },
+      detalles,
+      referencia: quotation.number,
+    })
+
+    await prisma.quotation.update({
+      where: { id: quotationId },
+      data: {
+        dteType,
+        dteStatus: dte.estado,
+        siiFolio: dte.folio,
+        siiXmlUrl: dte.xmlUrl,
+        siiPdfUrl: dte.pdfUrl,
+      }
+    })
+
+    revalidatePath('/quotations')
+    return { success: true, folio: dte.folio, pdfUrl: dte.pdfUrl }
+  } catch (error: any) {
+    console.error('emitDteAction error:', error)
+    return { success: false, error: error.message || 'Error al emitir DTE.' }
   }
 }

@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm, useFieldArray } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Plus, Trash2, Save, X, FolderOpen } from 'lucide-react'
+import { Plus, Trash2, Save, X, FolderOpen, UserRound } from 'lucide-react'
+// UserRound used below for contact selector icon
 import { format } from 'date-fns'
 
 import { quotationFormSchema, QuotationFormValues } from '@/lib/validators'
@@ -30,7 +31,8 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
 import { createQuotationAction, updateQuotationAction } from '@/actions/quotations'
-import { Client } from '@prisma/client'
+interface ClientContact { id: string; name: string; role: string | null; phone: string | null; email: string | null; site: string | null; isDefault: boolean }
+interface ClientWithContacts { id: string; name: string; rut: string | null; giro: string | null; phone: string | null; email: string | null; address: string | null; commune: string | null; city: string | null; notes: string | null; isActive: boolean; companyId: string; createdAt: Date; updatedAt: Date; contacts: ClientContact[] }
 
 const UNIT_OPTIONS = ['GL', 'UN', 'HH', 'M2', 'KG', 'MT']
 const formatCLP = (val: number) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(val)
@@ -39,7 +41,7 @@ interface Project { id: string; name: string; code?: string | null }
 
 interface QuotationFormProps {
   initialData?: any
-  clients: Client[]
+  clients: ClientWithContacts[]
   projects: Project[]
   isEdit?: boolean
 }
@@ -63,9 +65,10 @@ export function QuotationForm({ initialData, clients, projects, isEdit = false }
     projectId: '',
     projectName: '',
     clientId: '',
+    clientContactId: '',
     clientName: '',
     clientRut: '',
-    clientContact: '',
+    clientContactName: '',
     clientEmail: '',
     clientPhone: '',
     clientAddress: '',
@@ -103,21 +106,32 @@ export function QuotationForm({ initialData, clients, projects, isEdit = false }
 
   // Auto-completado de cliente desde CRM
   const selectedClientId = form.watch("clientId")
+  const selectedContactId = form.watch("clientContactId")
+
   useEffect(() => {
-    if (selectedClientId && selectedClientId !== 'manual') {
-      const client = clients.find(c => c.id === selectedClientId)
-      if (client) {
-        form.setValue("clientName", client.name)
-        form.setValue("clientRut", client.rut || '')
-        form.setValue("clientContact", client.contactName || '')
-        form.setValue("clientEmail", client.email || '')
-        form.setValue("clientPhone", client.phone || '')
-        form.setValue("clientAddress", client.address || '')
-      }
-    } else if (selectedClientId === 'manual') {
-      form.setValue("clientId", null)
+    if (!selectedClientId) return
+    const client = clients.find(c => c.id === selectedClientId)
+    if (client) {
+      form.setValue("clientName", client.name)
+      form.setValue("clientRut", client.rut || '')
+      form.setValue("clientEmail", client.email || '')
+      form.setValue("clientPhone", client.phone || '')
+      form.setValue("clientAddress", client.address || '')
+      form.setValue("clientContactId", '')
+      form.setValue("clientContactName", '')
     }
   }, [selectedClientId, clients, form])
+
+  useEffect(() => {
+    if (!selectedClientId || !selectedContactId) return
+    const client = clients.find(c => c.id === selectedClientId)
+    const contact = client?.contacts.find(ct => ct.id === selectedContactId)
+    if (contact) {
+      form.setValue("clientContactName", contact.name)
+      if (contact.phone) form.setValue("clientPhone", contact.phone)
+      if (contact.email) form.setValue("clientEmail", contact.email)
+    }
+  }, [selectedContactId, selectedClientId, clients, form])
 
   const onSubmit = async (data: QuotationFormValues) => {
     setIsSubmitting(true)
@@ -251,44 +265,108 @@ export function QuotationForm({ initialData, clients, projects, isEdit = false }
             </div>
 
             {/* CLIENTE */}
-            <div className="border-t pt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-              <FormField control={form.control} name="clientId" render={({ field }) => (
-                <FormItem className="md:col-span-2">
-                  <FormLabel>Seleccionar Cliente del CRM (Autocompletar)</FormLabel>
-                  <Select onValueChange={(v) => field.onChange(v ?? '')} value={field.value || ''}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Seleccione un cliente (opcional)" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="manual">-- Ingreso Manual (No autocompletar) --</SelectItem>
-                      {clients.map(c => (
-                        <SelectItem key={c.id} value={c.id}>{c.name} ({c.rut || 'Sin RUT'})</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )} />
-              <FormField control={form.control} name="clientName" render={({ field }) => (
-                <FormItem><FormLabel>Empresa / Cliente *</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
-              )} />
-              <FormField control={form.control} name="clientRut" render={({ field }) => (
-                <FormItem><FormLabel>RUT</FormLabel><FormControl><Input {...field} value={field.value || ''} placeholder="Ej: 76.045.075-8" /></FormControl><FormMessage /></FormItem>
-              )} />
-              <FormField control={form.control} name="clientContact" render={({ field }) => (
-                <FormItem><FormLabel>Contacto Principal</FormLabel><FormControl><Input {...field} value={field.value || ''} /></FormControl><FormMessage /></FormItem>
-              )} />
-              <FormField control={form.control} name="clientEmail" render={({ field }) => (
-                <FormItem><FormLabel>E-mail</FormLabel><FormControl><Input type="email" {...field} value={field.value || ''} /></FormControl><FormMessage /></FormItem>
-              )} />
-              <FormField control={form.control} name="clientPhone" render={({ field }) => (
-                <FormItem><FormLabel>Teléfono</FormLabel><FormControl><Input {...field} value={field.value || ''} /></FormControl><FormMessage /></FormItem>
-              )} />
-              <FormField control={form.control} name="clientAddress" render={({ field }) => (
-                <FormItem><FormLabel>Dirección</FormLabel><FormControl><Input {...field} value={field.value || ''} /></FormControl><FormMessage /></FormItem>
-              )} />
+            <div className="border-t pt-6 space-y-4">
+              {/* Selector de cliente — obligatorio */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <FormField control={form.control} name="clientId" render={({ field }) => (
+                  <FormItem className="md:col-span-2">
+                    <FormLabel>Cliente <span className="text-red-500">*</span> <span className="text-xs text-muted-foreground">(debe existir en el CRM)</span></FormLabel>
+                    <Select onValueChange={(v) => field.onChange(v ?? '')} value={field.value || ''}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <span data-slot="select-value">
+                            {field.value
+                              ? (() => {
+                                  const c = clients.find(c => c.id === field.value)
+                                  return c ? `${c.name}${c.rut ? ` · ${c.rut}` : ''}` : 'Selecciona un cliente del CRM...'
+                                })()
+                              : 'Selecciona un cliente del CRM...'}
+                          </span>
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {clients.map(c => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name} {c.rut ? `· ${c.rut}` : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+              </div>
+
+              {/* Selector de contacto — aparece al elegir cliente */}
+              {selectedClientId && (() => {
+                const client = clients.find(c => c.id === selectedClientId)
+                if (!client) return null
+                return (
+                  <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg space-y-4">
+                    <div className="flex items-center gap-2 text-sm font-medium text-blue-800">
+                      <UserRound className="h-4 w-4" />
+                      Contacto para esta cotización
+                    </div>
+                    {client.contacts.length > 0 ? (
+                      <FormField control={form.control} name="clientContactId" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Seleccionar contacto</FormLabel>
+                          <Select onValueChange={(v) => field.onChange(v ?? '')} value={field.value || ''}>
+                            <FormControl>
+                              <SelectTrigger className="bg-white">
+                                <span data-slot="select-value">
+                                  {field.value && field.value !== 'none'
+                                    ? (() => {
+                                        const ct = client.contacts.find(ct => ct.id === field.value)
+                                        return ct ? `${ct.name}${ct.role ? ` · ${ct.role}` : ''}${ct.site ? ` (${ct.site})` : ''}` : 'Elige el contacto de esta operación...'
+                                      })()
+                                    : 'Elige el contacto de esta operación...'}
+                                </span>
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="none">— Sin contacto específico —</SelectItem>
+                              {client.contacts.map(ct => (
+                                <SelectItem key={ct.id} value={ct.id}>
+                                  {ct.name}{ct.role ? ` · ${ct.role}` : ''}{ct.site ? ` (${ct.site})` : ''}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )} />
+                    ) : (
+                      <p className="text-xs text-blue-600">Este cliente no tiene contactos registrados. Puedes agregar contactos desde el módulo CRM.</p>
+                    )}
+                    <FormField control={form.control} name="clientContactName" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Nombre del contacto (en documento)</FormLabel>
+                        <FormControl><Input {...field} value={field.value || ''} placeholder="Se llena automáticamente al elegir contacto" /></FormControl>
+                      </FormItem>
+                    )} />
+                  </div>
+                )
+              })()}
+
+              {/* Datos de comunicación — se auto-llenan */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <FormField control={form.control} name="clientName" render={({ field }) => (
+                  <FormItem><FormLabel>Razón Social</FormLabel><FormControl><Input {...field} readOnly className="bg-slate-50" /></FormControl><FormMessage /></FormItem>
+                )} />
+                <FormField control={form.control} name="clientRut" render={({ field }) => (
+                  <FormItem><FormLabel>RUT</FormLabel><FormControl><Input {...field} value={field.value || ''} readOnly className="bg-slate-50" /></FormControl><FormMessage /></FormItem>
+                )} />
+                <FormField control={form.control} name="clientEmail" render={({ field }) => (
+                  <FormItem><FormLabel>E-mail</FormLabel><FormControl><Input type="email" {...field} value={field.value || ''} /></FormControl><FormMessage /></FormItem>
+                )} />
+                <FormField control={form.control} name="clientPhone" render={({ field }) => (
+                  <FormItem><FormLabel>Teléfono</FormLabel><FormControl><Input {...field} value={field.value || ''} /></FormControl><FormMessage /></FormItem>
+                )} />
+                <FormField control={form.control} name="clientAddress" render={({ field }) => (
+                  <FormItem className="md:col-span-2"><FormLabel>Dirección</FormLabel><FormControl><Input {...field} value={field.value || ''} /></FormControl><FormMessage /></FormItem>
+                )} />
+              </div>
             </div>
 
             <div className="border-t pt-6 grid grid-cols-1 md:grid-cols-2 gap-6">

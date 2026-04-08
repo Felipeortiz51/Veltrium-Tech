@@ -1,5 +1,13 @@
 import { z } from 'zod'
 import { TransactionType, DocumentType, PaymentMethod } from '@prisma/client'
+import { isValidRut } from '@/lib/rut'
+
+const rutSchema = z.string()
+  .optional()
+  .refine(
+    (val) => !val || val.trim() === '' || isValidRut(val),
+    { message: 'RUT inválido. Verifica el dígito verificador.' }
+  )
 
 // ====== TRANSACTIONS ======
 
@@ -92,10 +100,11 @@ export const quotationFormSchema = z.object({
   projectName: z.string().optional().nullable(), // Para crear proyecto inline
   issueDate: z.date({ message: "La fecha es requerida." }),
   validUntil: z.date().optional(), // Will be computed in the backend/action
-  clientId: z.string().optional().nullable(),
+  clientId: z.string().min(1, "Debes seleccionar un cliente del CRM."),
+  clientContactId: z.string().optional().nullable(),
   clientName: z.string().min(2, "Nombre del cliente es requerido."),
-  clientRut: z.string().optional().nullable(),
-  clientContact: z.string().optional().nullable(),
+  clientRut: rutSchema.nullable(),
+  clientContactName: z.string().optional().nullable(),
   clientEmail: z.string().optional().nullable(),
   clientPhone: z.string().optional().nullable(),
   clientAddress: z.string().optional().nullable(),

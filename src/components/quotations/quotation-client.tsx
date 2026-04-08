@@ -2,14 +2,14 @@
 
 import { useState, useMemo } from 'react'
 import Link from 'next/link'
-import { Plus, Search, Eye, Edit, Copy, FileText, Trash2, ArrowRightCircle } from 'lucide-react'
+import { Plus, Search, Eye, Edit, Copy, FileText, Trash2, ArrowRightCircle, Receipt, Loader2 } from 'lucide-react'
 import { format } from 'date-fns'
-import { es } from 'date-fns/locale'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,7 +31,7 @@ import {
 } from '@/components/ui/select'
 import { toast } from 'sonner'
 
-import { changeQuotationStatusAction, deleteQuotationAction, duplicateQuotationAction, convertToTransactionAction } from '@/actions/quotations'
+import { changeQuotationStatusAction, deleteQuotationAction, duplicateQuotationAction, convertToTransactionAction, emitDteAction } from '@/actions/quotations'
 import { QuotationStatus, Quotation } from '@prisma/client'
 
 const formatCLP = (val: number) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(val)
@@ -64,12 +64,15 @@ interface QuotationClientProps {
 }
 
 export function QuotationClient({ initialQuotations, stats }: QuotationClientProps) {
-  const [quotations] = useState<Quotation[]>(initialQuotations) // No lo mantenemos en state reactivo puro salvo que quisiéramos mutarlo on the fly, usaremos server actions que revalidan y refetchean
+  const [quotations] = useState<Quotation[]>(initialQuotations)
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('todos')
-  // Month filter can be added but for simplicity we show all or just the current ones server-side. Wait, prompt says: "filtros por estado y mes"
-  // Here we assume client filters for ease, or server-side. For speed, client side filter on the provided list.
   const [monthFilter, setMonthFilter] = useState<string>('todos')
+
+  // DTE dialog state
+  const [dteDialog, setDteDialog] = useState<{ open: boolean; quotationId: string; quotationNumber: string; clientRut: string | null } | null>(null)
+  const [dteType, setDteType] = useState<33 | 34>(33)
+  const [dteSubmitting, setDteSubmitting] = useState(false)
 
   const uniqueMonths = useMemo(() => {
     const months = new Set<string>()
@@ -129,6 +132,20 @@ export function QuotationClient({ initialQuotations, stats }: QuotationClientPro
       toast.success('Cotización convertida a Transacción', { id: 'conv' })
     } else {
       toast.error(res.error, { id: 'conv' })
+    }
+  }
+
+  const handleEmitDte = async () => {
+    if (!dteDialog) return
+    setDteSubmitting(true)
+    toast.loading('Emitiendo DTE...', { id: 'dte' })
+    const res = await emitDteAction(dteDialog.quotationId, dteType)
+    setDteSubmitting(false)
+    if (res.success) {
+      toast.success(`DTE emitido — Folio SII: ${res.folio}`, { id: 'dte' })
+      setDteDialog(null)
+    } else {
+      toast.error(res.error || 'Error al emitir DTE', { id: 'dte' })
     }
   }
 
@@ -317,6 +334,26 @@ export function QuotationClient({ initialQuotations, stats }: QuotationClientPro
                             </DropdownMenuItem>
                           )}
 
+                          {(q.status === 'APPROVED' || q.status === 'CONVERTED') && !q.siiFolio && (
+                            <DropdownMenuItem
+                              className="cursor-pointer text-emerald-700 focus:text-emerald-800 focus:bg-emerald-50"
+                              onClick={() => {
+                                setDteType(33)
+                                setDteDialog({ open: true, quotationId: q.id, quotationNumber: q.number, clientRut: q.clientRut ?? null })
+                              }}
+                            >
+                              <Receipt className="mr-2 h-4 w-4" /> Emitir DTE (SII)
+                            </DropdownMenuItem>
+                          )}
+                          {q.siiFolio && (
+                            <DropdownMenuItem
+                              className="cursor-pointer text-emerald-700 focus:bg-emerald-50"
+                              onClick={() => q.siiPdfUrl && window.open(q.siiPdfUrl, '_blank')}
+                            >
+                              <Receipt className="mr-2 h-4 w-4" /> DTE Folio {q.siiFolio}
+                            </DropdownMenuItem>
+                          )}
+
                           {q.status === 'DRAFT' && (
                             <>
                               <DropdownMenuSeparator />
@@ -342,6 +379,61 @@ export function QuotationClient({ initialQuotations, stats }: QuotationClientPro
           </table>
         </div>
       </div>
+
+      {/* DTE Dialog */}
+      <Dialog open={!!dteDialog?.open} onOpenChange={(open) => !open && setDteDialog(null)}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>Emitir DTE — SII Chile</DialogTitle>
+            <DialogDescription>
+              Cotización <span className="font-semibold">{dteDialog?.quotationNumber}</span>.
+              {!dteDialog?.clientRut && (
+                <span className="block mt-2 text-amber-600 font-medium">
+                  El cliente no tiene RUT. Actualiza el cliente en CRM antes de emitir.
+                </span>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="py-4 space-y-4">
+            <div>
+              <p className="text-sm font-medium mb-2">Tipo de Documento</p>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDteType(33)}
+                  className={`rounded-lg border-2 p-3 text-left transition-colors ${dteType === 33 ? 'border-[#1A324A] bg-[#1A324A]/5' : 'border-border hover:border-[#1A324A]/40'}`}
+                >
+                  <p className="font-semibold text-sm">Factura Afecta</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Tipo 33 — con IVA</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDteType(34)}
+                  className={`rounded-lg border-2 p-3 text-left transition-colors ${dteType === 34 ? 'border-[#1A324A] bg-[#1A324A]/5' : 'border-border hover:border-[#1A324A]/40'}`}
+                >
+                  <p className="font-semibold text-sm">Factura Exenta</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Tipo 34 — sin IVA</p>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDteDialog(null)} disabled={dteSubmitting}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={handleEmitDte}
+              disabled={dteSubmitting || !dteDialog?.clientRut}
+              className="bg-[#1A324A] hover:bg-[#1A324A]/90 text-white"
+            >
+              {dteSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Receipt className="mr-2 h-4 w-4" />}
+              Emitir DTE
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

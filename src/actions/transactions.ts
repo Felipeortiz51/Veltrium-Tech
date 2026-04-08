@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createTransaction, voidTransaction, updateTransaction, markTransactionPaid } from '@/services/transactions'
 import { TransactionFormValues, voidTransactionSchema, VoidTransactionValues } from '@/lib/validators'
 import { getAuthSession } from '@/lib/auth'
+import prisma from '@/lib/prisma'
 
 export async function createTransactionAction(data: TransactionFormValues) {
   try {
@@ -60,5 +61,23 @@ export async function voidTransactionAction(data: VoidTransactionValues) {
   } catch (error: any) {
     console.error(error)
     return { success: false, error: error.message || "Error al anular la transacción." }
+  }
+}
+
+export async function assignProjectAction(transactionId: string, projectId: string | null) {
+  try {
+    const session = await getAuthSession()
+    if (!session?.companyId) return { success: false, error: 'No autorizado' }
+
+    await prisma.transaction.update({
+      where: { id: transactionId, companyId: session.companyId },
+      data: { projectId: projectId || null }
+    })
+
+    revalidatePath('/transactions')
+    revalidatePath('/projects')
+    return { success: true }
+  } catch (error: any) {
+    return { success: false, error: error.message || 'Error al asignar proyecto' }
   }
 }

@@ -7,15 +7,18 @@ export const dynamic = 'force-dynamic'
 export default async function ProjectsPage() {
   const session = await getAuthSession()
 
-  const projects = await prisma.project.findMany({
-    where: { companyId: session.companyId },
-    include: {
-      transactions: {
-        where: { isVoided: false }
-      }
-    },
-    orderBy: { createdAt: 'desc' }
-  })
+  const [projects, categories] = await Promise.all([
+    prisma.project.findMany({
+      where: { companyId: session.companyId },
+      include: { transactions: { where: { isVoided: false } } },
+      orderBy: { createdAt: 'desc' }
+    }),
+    prisma.transactionCategory.findMany({
+      where: { companyId: session.companyId, isActive: true, type: 'EXPENSE' },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true }
+    })
+  ])
 
   const enrichedProjects = projects.map(p => {
     let income = 0;
@@ -35,6 +38,6 @@ export default async function ProjectsPage() {
   })
 
   return (
-    <ProjectsClient data={enrichedProjects} />
+    <ProjectsClient data={enrichedProjects} categories={categories} />
   )
 }

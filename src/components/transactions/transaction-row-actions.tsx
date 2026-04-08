@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { MoreHorizontal, Ban, Loader2, CheckCircle } from 'lucide-react'
-import { voidTransactionAction, markPaidAction } from '@/actions/transactions'
+import { MoreHorizontal, Ban, Loader2, CheckCircle, FolderOpen } from 'lucide-react'
+import { voidTransactionAction, markPaidAction, assignProjectAction } from '@/actions/transactions'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -25,9 +25,12 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
-export function TransactionRowActions({ transaction }: { transaction: any }) {
+export function TransactionRowActions({ transaction, projects }: { transaction: any, projects: any[] }) {
   const [isVoidDialogOpen, setIsVoidDialogOpen] = useState(false)
+  const [isProjectDialogOpen, setIsProjectDialogOpen] = useState(false)
+  const [selectedProjectId, setSelectedProjectId] = useState(transaction.projectId || 'none')
   const [voidReason, setVoidReason] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -36,6 +39,23 @@ export function TransactionRowActions({ transaction }: { transaction: any }) {
   }
 
   const isPending = transaction.status === 'PENDING'
+
+  async function handleAssignProject() {
+    setIsSubmitting(true)
+    try {
+      const res = await assignProjectAction(transaction.id, selectedProjectId === 'none' ? null : selectedProjectId)
+      if (res.success) {
+        toast.success('Proyecto asignado correctamente.')
+        setIsProjectDialogOpen(false)
+      } else {
+        toast.error(res.error || 'No se pudo asignar el proyecto.')
+      }
+    } catch {
+      toast.error('Error de servidor.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
 
   async function handleMarkPaid() {
     setIsSubmitting(true)
@@ -86,6 +106,13 @@ export function TransactionRowActions({ transaction }: { transaction: any }) {
           <DropdownMenuGroup>
             <DropdownMenuLabel>Acciones</DropdownMenuLabel>
             <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="cursor-pointer"
+              onClick={() => setIsProjectDialogOpen(true)}
+            >
+              <FolderOpen className="mr-2 h-4 w-4" />
+              Asignar Proyecto B2B
+            </DropdownMenuItem>
             {isPending && (
               <DropdownMenuItem
                 className="text-emerald-600 focus:bg-emerald-50 focus:text-emerald-700 cursor-pointer"
@@ -106,6 +133,40 @@ export function TransactionRowActions({ transaction }: { transaction: any }) {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <Dialog open={isProjectDialogOpen} onOpenChange={setIsProjectDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Asignar Proyecto B2B</DialogTitle>
+            <DialogDescription>
+              Vincula esta transacción a un proyecto para ver su rentabilidad real.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <Label>Proyecto</Label>
+            <Select value={selectedProjectId} onValueChange={(v) => setSelectedProjectId(v ?? 'none')}>
+              <SelectTrigger className="mt-2">
+                <SelectValue placeholder="Seleccionar proyecto..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">— Sin proyecto —</SelectItem>
+                {projects.map(p => (
+                  <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsProjectDialogOpen(false)} disabled={isSubmitting}>
+              Cancelar
+            </Button>
+            <Button onClick={handleAssignProject} disabled={isSubmitting} className="bg-[#1A324A] hover:bg-[#1A324A]/90">
+              {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Guardar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={isVoidDialogOpen} onOpenChange={setIsVoidDialogOpen}>
         <DialogContent>

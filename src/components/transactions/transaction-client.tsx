@@ -16,15 +16,18 @@ import { PlusCircle, Search, Download, FileSpreadsheet } from 'lucide-react'
 import { exportTransactionsExcel, exportTransactionsPDF } from '@/lib/exports'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { MonthSelector } from '@/components/ui/month-selector'
 
-export function TransactionClient({ 
-  transactions, 
+export function TransactionClient({
+  transactions,
   categories,
-  projects
-}: { 
-  transactions: any[], 
+  projects,
+  currentMonth,
+}: {
+  transactions: any[],
   categories: any[],
-  projects: any[]
+  projects: any[],
+  currentMonth: string,
 }) {
   const [isOpen, setIsOpen] = useState(false)
   
@@ -48,7 +51,9 @@ export function TransactionClient({
           <h2 className="text-3xl font-bold tracking-tight text-primary">Transacciones</h2>
           <p className="text-muted-foreground mt-1">Registra, anula y visualiza el historial financiero.</p>
         </div>
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <div className="flex items-center gap-3">
+          <MonthSelector currentMonth={currentMonth} />
+          <Dialog open={isOpen} onOpenChange={setIsOpen}>
           <DialogTrigger render={<Button className="bg-accent text-accent-foreground hover:bg-[#D4A84B]" />}>
             <PlusCircle className="mr-2 h-4 w-4" />
             Nuevo Movimiento
@@ -63,6 +68,7 @@ export function TransactionClient({
             <TransactionForm categories={categories} projects={projects} onSuccess={() => setIsOpen(false)} />
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       <div className="flex items-center gap-4 py-4">
@@ -152,7 +158,7 @@ export function TransactionClient({
                     )}
                   </TableCell>
                   <TableCell>
-                    <TransactionRowActions transaction={t} />
+                    <TransactionRowActions transaction={t} projects={projects} />
                   </TableCell>
                 </TableRow>
               ))

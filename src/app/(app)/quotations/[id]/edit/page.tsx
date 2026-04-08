@@ -22,7 +22,8 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
   const [clients, projects] = await Promise.all([
     prisma.client.findMany({
       where: { companyId: session.companyId, isActive: true },
-      orderBy: { name: 'asc' }
+      orderBy: { name: 'asc' },
+      include: { contacts: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } }
     }),
     prisma.project.findMany({
       where: { companyId: session.companyId, status: 'ACTIVE' },

@@ -2,7 +2,9 @@ import { getMonthlyMetrics } from "@/services/reports"
 import { DollarSign, Wallet, TrendingUp, AlertTriangle, Percent, Briefcase, MinusCircle, Landmark } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { DashboardExport } from "@/components/dashboard/dashboard-export"
+import { MonthSelector } from "@/components/ui/month-selector"
 import { getAuthSession } from "@/lib/auth"
+import { format, parseISO } from "date-fns"
 
 export const dynamic = 'force-dynamic'
 
@@ -10,23 +12,29 @@ function formatCurrency(amount: number) {
   return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(amount)
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const session = await getAuthSession()
+  const { month } = await searchParams
 
-  const today = new Date()
-  const metrics = await getMonthlyMetrics(session.companyId, today)
+  const currentMonth = month && /^\d{4}-\d{2}$/.test(month) ? month : format(new Date(), 'yyyy-MM')
+  const refDate = parseISO(`${currentMonth}-01`)
 
-  const mesActual = new Intl.DateTimeFormat('es-CL', { month: 'long', year: 'numeric' }).format(today)
-  const mesCapitalizado = mesActual.charAt(0).toUpperCase() + mesActual.slice(1)
+  const metrics = await getMonthlyMetrics(session.companyId, refDate)
+
+  const mesLabel = new Intl.DateTimeFormat('es-CL', { month: 'long', year: 'numeric' }).format(refDate)
+  const mesCapitalizado = mesLabel.charAt(0).toUpperCase() + mesLabel.slice(1)
 
   return (
     <div className="space-y-8 pb-8">
       <div className="flex items-start justify-between">
         <div>
           <h2 className="text-3xl font-bold tracking-tight text-primary">Estado de Resultados</h2>
-          <p className="text-muted-foreground mt-1">Periodo actual: <span className="font-semibold text-foreground">{mesCapitalizado}</span></p>
+          <p className="text-muted-foreground mt-1">Periodo: <span className="font-semibold text-foreground">{mesCapitalizado}</span></p>
         </div>
-        <DashboardExport metrics={metrics} monthLabel={mesCapitalizado} />
+        <div className="flex items-center gap-3">
+          <MonthSelector currentMonth={currentMonth} />
+          <DashboardExport metrics={metrics} monthLabel={mesCapitalizado} />
+        </div>
       </div>
 
       {/* KPI Row 1: The Core Metrics */}

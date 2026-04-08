@@ -288,12 +288,14 @@ model Client {
   id          String   @id @default(cuid())
   name        String
   rut         String?
-  contactName String?
+  giro        String?  // Actividad económica (requerido para DTE factura)
   phone       String?
   email       String?
   address     String?
+  commune     String?  // Comuna (requerido para DTE)
   city        String?
   notes       String?
+  isCompany   Boolean  @default(true) // true = empresa (RUT empresa), false = persona natural
   isActive    Boolean  @default(true)
   companyId   String
   company     Company  @relation(fields: [companyId], references: [id])
@@ -303,8 +305,26 @@ model Client {
   transactions Transaction[]
   projects     Project[]
   quotations   Quotation[]
+  contacts     ClientContact[]
 
   @@unique([rut, companyId])
+}
+
+model ClientContact {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name      String
+  role      String?  // "Jefe de Mantención", "Adm. Contratos", etc.
+  phone     String?
+  email     String?
+  site      String?  // Ubicación/obra: "Planta Iquique", "Hotel Vitage", etc.
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  quotations Quotation[]
+
+  @@index([clientId])
 }
 
 // ============================================================
@@ -352,9 +372,11 @@ model Quotation {
   
   clientId                 String?
   client                   Client?         @relation(fields: [clientId], references: [id])
+  clientContactId          String?
+  clientContact            ClientContact?  @relation(fields: [clientContactId], references: [id])
   clientName               String
   clientRut                String?
-  clientContact            String?
+  clientContactName        String?
   clientEmail              String?
   clientPhone              String?
   clientAddress            String?
@@ -378,6 +400,13 @@ model Quotation {
 
   projectId                String?
   project                  Project?        @relation(fields: [projectId], references: [id])
+
+  // DTE / Facturación electrónica (SimpleAPI / SII Chile)
+  dteType                  Int?            // 33 = Factura Afecta, 34 = Factura Exenta
+  dteStatus                String?         // "Pendiente" | "Aceptado" | "Rechazado"
+  siiFolio                 Int?            // Folio asignado por el SII
+  siiXmlUrl                String?         // URL del XML del DTE
+  siiPdfUrl                String?         // URL del PDF tributario (cedible)
 
   companyId                String
   company                  Company         @relation(fields: [companyId], references: [id])
